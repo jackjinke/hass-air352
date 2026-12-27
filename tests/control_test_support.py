@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 import dataclasses
+import runpy
 import sys
 import types
 from dataclasses import dataclass
@@ -226,6 +227,17 @@ def load_platform_module(platform: str):
         "TVOCThresholdOn",
         "TVOCThresholdOff",
     )
+    const_values = runpy.run_path(
+        str(REPO_ROOT / "custom_components" / "air352" / "const.py")
+    )
+    const.Z120D_PRODUCT_KEY = const_values["Z120D_PRODUCT_KEY"]
+    const.Z120_PRODUCT_KEYS = const_values["Z120_PRODUCT_KEYS"]
+    const.Z90_PRODUCT_KEY = const_values["Z90_PRODUCT_KEY"]
+    const.Z90D_PRODUCT_KEY = const_values["Z90D_PRODUCT_KEY"]
+    const.Z90_PRODUCT_KEYS = const_values["Z90_PRODUCT_KEYS"]
+    const.ACTIVE_REFRESH_PRODUCT_KEYS = const_values["ACTIVE_REFRESH_PRODUCT_KEYS"]
+    const.resolve_product_key = const_values["resolve_product_key"]
+    const.is_invalid_sensor_value = const_values["is_invalid_sensor_value"]
     sys.modules["custom_components.air352.const"] = const
 
     if platform == "select":
@@ -290,7 +302,8 @@ class FakeCoordinator:
         self,
         properties: dict,
         *,
-        product_key: str = Z120_PRODUCT_KEY,
+        product_key: str | None = Z120_PRODUCT_KEY,
+        product_name: str = "352 purifier",
         category_key: str = "AirPurifier",
     ) -> None:
         self.data = {"iot-1": properties}
@@ -298,7 +311,7 @@ class FakeCoordinator:
             {
                 "iotId": "iot-1",
                 "productKey": product_key,
-                "productName": "352 purifier",
+                "productName": product_name,
                 "categoryKey": category_key,
             }
         ]

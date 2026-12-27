@@ -18,6 +18,7 @@ from .const import (
     MANUFACTURER,
     Z120_PRODUCT_KEY,
     normalize_device_category,
+    resolve_product_key,
 )
 from .coordinator import Air352Coordinator
 from .entity import async_set_device_properties
@@ -122,7 +123,7 @@ async def async_setup_entry(
     for device in coordinator.devices:
         iot_id = device["iotId"]
         info = coordinator.device_infos.get(iot_id, {})
-        product_key = device.get("productKey") or info.get("productKey")
+        product_key = resolve_product_key(device, info)
         category = normalize_device_category(device.get("categoryKey"))
         profile = None
         if category == DEVICE_TYPE_AIR and product_key == Z120_PRODUCT_KEY:

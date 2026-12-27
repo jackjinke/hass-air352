@@ -13,7 +13,7 @@ class SplitControlTranslationTests(unittest.TestCase):
         manifest = json.loads(
             (REPO_ROOT / "custom_components" / "air352" / "manifest.json").read_text()
         )
-        self.assertEqual(manifest["version"], "5.2.0")
+        self.assertEqual(manifest["version"], "5.2.1")
 
     def test_h300_panel_labels(self):
         root = REPO_ROOT / "custom_components" / "air352"

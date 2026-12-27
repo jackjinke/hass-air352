@@ -11,10 +11,12 @@ from .api import Air352ApiClient, Air352AuthError, Air352ConnectionError, Air352
 from .const import (
     ACTIVE_PROPERTY_REFRESH_INTERVAL,
     ACTIVE_PROPERTY_REFRESH_SETTLE_SECONDS,
+    ACTIVE_REFRESH_PRODUCT_KEYS,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     Z120_COMPOSITE_SETTING_THRESHOLDS,
     Z120_PRODUCT_KEY,
+    resolve_product_key,
 )
 from .mobile_channel import Air352MobileChannel
 from .state import PropertyState
@@ -162,13 +164,16 @@ class Air352Coordinator(DataUpdateCoordinator):
         return self._property_state.snapshot()
 
     async def _async_request_active_reports(self) -> None:
-        """Periodically trigger the Z120 full report used by the official App."""
+        """Periodically trigger active property reports for Z120/Z90 devices."""
         now = self._monotonic()
-        due_devices = []
+        device_infos = getattr(self, "device_infos", {})
+        due_devices: list[str] = []
+        due_z120_devices: list[str] = []
         for device in self.devices:
-            if device.get("productKey") != Z120_PRODUCT_KEY:
-                continue
             iot_id = device["iotId"]
+            resolved_key = resolve_product_key(device, device_infos.get(iot_id, {}))
+            if resolved_key not in ACTIVE_REFRESH_PRODUCT_KEYS:
+                continue
             last_refresh = self._last_active_refresh.get(iot_id)
             if (
                 last_refresh is not None
@@ -179,6 +184,8 @@ class Air352Coordinator(DataUpdateCoordinator):
             # not turn the normal 10-second reconciliation into a retry storm.
             self._last_active_refresh[iot_id] = now
             due_devices.append(iot_id)
+            if resolved_key == Z120_PRODUCT_KEY:
+                due_z120_devices.append(iot_id)
 
         if not due_devices:
             return
@@ -194,7 +201,7 @@ class Air352Coordinator(DataUpdateCoordinator):
         for iot_id, result in zip(due_devices, results):
             if isinstance(result, Exception):
                 _LOGGER.warning(
-                    "Failed to request active Z120 property report for %s: %s; "
+                    "Failed to request active property report for %s: %s; "
                     "using the latest cloud snapshot",
                     iot_id,
                     result,
@@ -203,12 +210,12 @@ class Air352Coordinator(DataUpdateCoordinator):
                 report_requested = True
 
         settings_requester = getattr(self.api, "request_z120_settings_report", None)
-        if settings_requester is not None:
+        if settings_requester is not None and due_z120_devices:
             settings_results = await asyncio.gather(
-                *(settings_requester(iot_id) for iot_id in due_devices),
+                *(settings_requester(iot_id) for iot_id in due_z120_devices),
                 return_exceptions=True,
             )
-            for iot_id, result in zip(due_devices, settings_results):
+            for iot_id, result in zip(due_z120_devices, settings_results):
                 if isinstance(result, Exception):
                     _LOGGER.debug(
                         "Failed to request active Z120 settings report for %s: %s",

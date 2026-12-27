@@ -175,6 +175,50 @@ class ActiveRefreshCoordinatorTests(unittest.IsolatedAsyncioTestCase):
         cached = coordinator._property_state.data["iot-z120"]
         self.assertEqual(cached["MicrowaveSensor"]["value"], 1)
 
+    async def test_z120d_and_z90_trigger_property_report_only_z120_triggers_settings(self) -> None:
+        coordinator = self._coordinator()
+        coordinator.device_infos = {}
+        coordinator.devices = [
+            {"iotId": "iot-z120d", "productKey": "a1gYFnlu4UC", "productName": "352@Z120@空气消毒机"},
+            {"iotId": "iot-z90", "productKey": "a1o2ZnhLc0x", "productName": "352@Z90@空气净化器"},
+            {"iotId": "iot-z90d", "productKey": "a1agpspjsbU", "productName": "352@Z90@空气消毒机"},
+            {"iotId": "iot-h300", "productKey": "a1Jref2ui7k", "categoryKey": "humidifier"},
+        ]
+        coordinator.api.request_z120_settings_report = AsyncMock()
+        coordinator.api.get_device_properties = AsyncMock(
+            return_value={"PM25": {"value": 5, "time": 2_000}}
+        )
+        with patch("air352.coordinator.asyncio.sleep", new=AsyncMock()) as sleep:
+            await coordinator._async_update_data()
+
+        self.assertEqual(
+            [call.args[0] for call in coordinator.api.request_z120_property_report.await_args_list],
+            ["iot-z120d", "iot-z90", "iot-z90d"],
+        )
+        self.assertEqual(
+            [call.args[0] for call in coordinator.api.request_z120_settings_report.await_args_list],
+            ["iot-z120d"],
+        )
+        sleep.assert_awaited_once_with(ACTIVE_PROPERTY_REFRESH_SETTLE_SECONDS)
+
+    async def test_unrecognized_product_key_uses_model_name_for_active_refresh(self) -> None:
+        coordinator = self._coordinator()
+        coordinator.device_infos = {}
+        coordinator.devices = [
+            {"iotId": "iot-z120-fallback", "productKey": "regional-z120", "productName": "352@Z120@空气消毒机"},
+            {"iotId": "iot-z90-fallback", "productKey": "regional-z90", "productName": "352@Z90@空气消毒机"},
+        ]
+        coordinator.api.get_device_properties = AsyncMock(
+            return_value={"PM25": {"value": 4, "time": 2_000}}
+        )
+        with patch("air352.coordinator.asyncio.sleep", new=AsyncMock()):
+            await coordinator._async_update_data()
+
+        self.assertEqual(
+            [call.args[0] for call in coordinator.api.request_z120_property_report.await_args_list],
+            ["iot-z120-fallback", "iot-z90-fallback"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -21,6 +21,7 @@ from .const import (
     Z120_COMPOSITE_SETTING_THRESHOLDS,
     Z120_PRODUCT_KEY,
     normalize_device_category,
+    resolve_product_key,
 )
 from .coordinator import Air352Coordinator
 from .entity import async_set_device_properties
@@ -162,7 +163,7 @@ async def async_setup_entry(
         iot_id = device["iotId"]
         props = coordinator.data.get(iot_id, {}) if coordinator.data else {}
         info = coordinator.device_infos.get(iot_id, {})
-        product_key = device.get("productKey") or info.get("productKey")
+        product_key = resolve_product_key(device, info)
         for desc in SWITCH_DESCRIPTIONS:
             if category not in desc.category_keys:
                 continue
@@ -188,7 +189,7 @@ class Air352Switch(CoordinatorEntity[Air352Coordinator], SwitchEntity):
         self._attr_unique_id = f"{self._iot_id}_{description.key}"
         self._attr_translation_key = description.key.lower()
         info = coordinator.device_infos.get(self._iot_id, {})
-        self._product_key = device.get("productKey") or info.get("productKey")
+        self._product_key = resolve_product_key(device, info)
         self._attr_device_info = {
             "identifiers": {(DOMAIN, self._iot_id)},
             "name": device.get("productName", "352 Device"),
